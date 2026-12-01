@@ -60,6 +60,11 @@ html.fm body{padding:max(8px,env(safe-area-inset-top)) 8px 24px}html.fm .app{fle
 
 .dn,.whd,.wtab,.wdn,.mt,.script,.tab,.weeks{font-feature-settings:"lnum" 1;font-variant-numeric:lining-nums}
 .tabs{scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
+mark{background:#fdf1bd;border-radius:3px;padding:0 1px;color:inherit}
+.srow{display:flex;gap:8px;align-items:baseline;width:100%;border:0;background:none;text-align:left;padding:9px 4px;border-bottom:1px dashed var(--g3)}
+.srow .d{color:var(--g6);font-weight:700;font-size:12px;min-width:84px;white-space:nowrap}
+.srow .k{font-size:11px;background:var(--g2);color:var(--g6);border-radius:999px;padding:1px 8px;white-space:nowrap}
+.srow .t{flex:1;min-width:0;overflow-wrap:anywhere}
 
 .cal{margin-top:4px}
 .wr{display:grid;grid-template-columns:24px repeat(7,minmax(0,1fr))}
@@ -389,7 +394,7 @@ var S=U.load(KEY,{});
 S.days=S.days||{};S.anniv=S.anniv||[];S.goals=S.goals||{};S.mnote=S.mnote||{};S.wnote=S.wnote||{};S.notes=S.notes||[];S.custom=S.custom||{};
 S.set=Object.assign({ws:0,lunar:1,char:1,mode:'auto'},S.set||{});
 var T=K.today(),tp=K.parse(T);
-var V={view:'month',y:tp.y,m:tp.m,wk:null,note:null};
+var V={view:'month',y:tp.y,m:tp.m,wk:null,note:null,sq:'',sk:'all'};
 var $=function(id){return document.getElementById(id)};
 var e=U.esc;
 var persist=U.debounce(function(){var ok=U.save(KEY,S);$('foot').textContent=ok?'모든 기록은 이 기기의 브라우저에 자동 저장돼요 ✓  (설정 ⚙ 에서 백업 파일을 꼭 받아두세요)':'⚠ 저장 공간을 쓸 수 없어요. 설정 ⚙ 에서 백업 파일을 받아주세요'},300);
@@ -408,7 +413,7 @@ function monthOfWeek(ws){var p=K.parse(K.addDays(ws,3));return {y:p.y,m:p.m}}
 function pad(n){return K.pad(n)}
 
 /* ---------- 머리말 ---------- */
-function pills(){return '<div class="pills">'+[['month','MONTH'],['week','WEEK'],['year','YEAR'],['memo','MEMO']].map(function(p){return '<button class="pill'+(V.view===p[0]?' on':'')+'" data-act="view" data-v="'+p[0]+'">'+p[1]+'</button>'}).join('')+'<button class="pill ghost" data-act="settings" aria-label="설정">⚙</button></div>'}
+function pills(){return '<div class="pills">'+[['month','MONTH'],['week','WEEK'],['year','YEAR'],['memo','MEMO'],['search','검색']].map(function(p){return '<button class="pill'+(V.view===p[0]?' on':'')+'" data-act="view" data-v="'+p[0]+'">'+p[1]+'</button>'}).join('')+'<button class="pill ghost" data-act="settings" aria-label="설정">⚙</button></div>'}
 function charBlock(y){if(!S.set.char)return '';var z=K.zodiac(y),i=info(T),msg=i.mood?SAY[i.mood]:'오늘 기분은 어때요?';
   return '<div class="char" data-act="day" data-d="'+T+'">'+ART.zodiac(z.idx,66)+'<div class="bubble">'+e(msg)+'</div></div>'}
 function navRow(label,prev,next){return '<div class="nav"><button class="ib" data-act="'+prev+'" aria-label="이전">‹</button><button class="ib" data-act="'+next+'" aria-label="다음">›</button><button class="chip" data-act="today" style="border:0">오늘</button><span class="muted" style="font-size:12px;margin-left:4px">'+label+'</span></div>'}
@@ -503,12 +508,43 @@ function memoHTML(){
   h+='<input type="text" data-nt placeholder="제목" value="'+e(cur.t)+'" style="margin:10px 0 6px;font-weight:700"><textarea class="lined" data-nb rows="16" placeholder="여기에 적어요">'+e(cur.b)+'</textarea>';
   return h;
 }
+/* ---------- 검색 (전체 기간) ---------- */
+function searchData(){
+  var out=[];
+  Object.keys(S.days).forEach(function(d){var r=S.days[d];
+    (r.ev||[]).forEach(function(v){out.push({d:d,k:'일정',t:v.t})});
+    if(r.memo)out.push({d:d,k:'일기',t:r.memo});
+    if(r.mood)out.push({d:d,k:'기분',t:ART.moodInfo[r.mood].ko})});
+  S.anniv.forEach(function(a){out.push({d:K.ymd(V.y,+a.md.slice(0,2),+a.md.slice(3)),k:'기념일',t:a.t+' (매년 '+a.md.replace('-','/')+')'})});
+  Object.keys(S.mnote).forEach(function(ym){if(S.mnote[ym])out.push({d:ym+'-01',k:'월메모',t:S.mnote[ym]})});
+  Object.keys(S.goals).forEach(function(ym){S.goals[ym].forEach(function(g){if(g&&g.t)out.push({d:ym+'-01',k:'목표',t:g.t})})});
+  Object.keys(S.wnote).forEach(function(w){if(S.wnote[w])out.push({d:w,k:'주메모',t:S.wnote[w]})});
+  S.notes.forEach(function(n){if(n.t||n.b)out.push({d:'',k:'메모',t:(n.t?n.t+' — ':'')+n.b,n:n.id})});
+  for(var y=V.y-3;y<=V.y+3;y++){var h=K.holidays(y);Object.keys(h).forEach(function(d){out.push({d:d,k:'공휴일',t:h[d]})})}
+  Object.keys(S.custom).forEach(function(k){out.push({d:k.charAt(0)==='*'?K.ymd(V.y,+k.slice(1,3),+k.slice(4)):k,k:'공휴일',t:S.custom[k]})});
+  return out}
+function hlText(t,q){var s=e(t);q.split(/\s+/).filter(Boolean).forEach(function(w){var re=new RegExp('('+e(w).replace(/[.*+?^$\{}()|[\]\\]/g,'\\$&')+')','gi');s=s.replace(re,'<mark>$1</mark>')});return s}
+function searchRes(){
+  var q=(V.sq||'').trim().toLowerCase();
+  if(!q)return '<div class="muted" style="padding:20px 0;text-align:center;line-height:1.7">찾고 싶은 말을 적어보세요<br>예) 병원 · 생일 · 2025 · 2025-03 · 행복</div>';
+  var ws=q.split(/\s+/),rows=searchData().filter(function(r){if(V.sk!=='all'&&r.k!==V.sk)return false;var s=(r.t+' '+r.k+' '+r.d).toLowerCase();return ws.every(function(w){return s.indexOf(w)>=0})});
+  rows.sort(function(a,b){return a.d<b.d?1:a.d>b.d?-1:0});
+  if(!rows.length)return '<div class="muted" style="padding:20px 0;text-align:center">찾는 기록이 없어요</div>';
+  var h='<div class="muted" style="font-size:12px;margin:4px 0">'+rows.length+'건'+(rows.length>300?' (최근 300건만 보여요)':'')+'</div>';
+  rows.slice(0,300).forEach(function(r){var lab='';if(r.d){var p=K.parse(r.d);lab=p.y+'.'+p.m+'.'+p.d+(r.k==='월메모'||r.k==='목표'?'':' ('+WDK[K.dow(r.d)]+')')}
+    h+='<button class="srow" data-act="sgo" data-d="'+r.d+'" data-n="'+(r.n||'')+'"><span class="d">'+lab+'</span><span class="k">'+r.k+'</span><span class="t">'+hlText(r.t.length>120?r.t.slice(0,120)+'…':r.t,q)+'</span></button>'});
+  return h}
+function searchHTML(){
+  var h='<div class="hd"><div class="hl"><div class="script">Search</div><div class="sub">모든 해의 일정·일기·기분·메모를 찾아요</div></div>'+charBlock(V.y)+pills()+'</div><div class="hr"></div>';
+  h+='<input type="search" data-sq placeholder="검색어 (예: 병원, 생일, 2025)" value="'+e(V.sq||'')+'" style="font-size:16px">';
+  h+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0">'+['all','일정','일기','기분','기념일','공휴일','메모'].map(function(k){return '<button class="pill'+(V.sk===k?' on':'')+'" data-act="sk" data-k="'+k+'">'+(k==='all'?'전체':k)+'</button>'}).join('')+'</div>';
+  return h+'<div id="sr">'+searchRes()+'</div>'}
 /* ---------- 탭/렌더 ---------- */
-function tabsHTML(){var cm=V.view==='week'?monthOfWeek(V.wk).m:V.view==='year'||V.view==='memo'?0:V.m;
+function tabsHTML(){var cm=V.view==='week'?monthOfWeek(V.wk).m:V.view==='year'||V.view==='memo'||V.view==='search'?0:V.m;
   return EN3.map(function(n,i){var f=i/11,c=[Math.round(207-80*f),Math.round(232-52*f),Math.round(201-82*f)];
     return '<button class="tab'+(cm===i+1?' on':'')+'" style="background:rgb('+c+')" data-act="tab" data-m="'+(i+1)+'">'+n+'</button>'}).join('')}
 function render(){
-  var h=V.view==='month'?monthHTML():V.view==='week'?weekHTML():V.view==='year'?yearHTML():memoHTML();
+  var h=V.view==='month'?monthHTML():V.view==='week'?weekHTML():V.view==='year'?yearHTML():V.view==='search'?searchHTML():memoHTML();
   var sc=window.scrollY;$('view').innerHTML=h;$('tabs').innerHTML=tabsHTML();window.scrollTo(0,sc);
 }
 function go(v){V.view=v;if(v==='week'&&!V.wk)V.wk=wkStart(V.y===tp.y&&V.m===tp.m?T:K.ymd(V.y,V.m,1));render()}
@@ -569,6 +605,8 @@ document.addEventListener('click',function(ev){
     touch();openDay(V.sd)}
   else if(a==='delev'){var r2=rec(V.sd);r2.ev=r2.ev.filter(function(v){return v.id!==el.dataset.id});clean(V.sd);touch();openDay(V.sd)}
   else if(a==='delan'){S.anniv=S.anniv.filter(function(v){return v.id!==el.dataset.id});touch();openDay(V.sd)}
+  else if(a==='sk'){V.sk=el.dataset.k;render()}
+  else if(a==='sgo'){if(el.dataset.n){V.note=el.dataset.n;V.view='memo';render();window.scrollTo(0,0)}else if(d){var pp=K.parse(d);V.y=pp.y;V.m=pp.m;openDay(d)}}
   else if(a==='settings')openSettings();
   else if(a==='addcustom'){var cd=$('chD').value,cn=$('chN').value.trim();if(!cd||!cn){U.toast('날짜와 이름을 적어주세요');return}
     S.custom[$('chR').checked?'*'+cd.slice(5):cd]=cn;touch();openSettings()}
@@ -583,7 +621,8 @@ document.addEventListener('click',function(ev){
 });
 document.addEventListener('input',function(ev){
   var t=ev.target,ym=V.y+'-'+pad(V.m);
-  if(t.id==='memoT'){var r=rec(V.sd,1);r.memo=t.value;clean(V.sd);touch()}
+  if(t.dataset.sq!==undefined){V.sq=t.value;$('sr').innerHTML=searchRes()}
+  else if(t.id==='memoT'){var r=rec(V.sd,1);r.memo=t.value;clean(V.sd);touch()}
   else if(t.dataset.gt!==undefined){var g=S.goals[ym]=S.goals[ym]||[];g[+t.dataset.gt]=g[+t.dataset.gt]||{t:'',d:0};g[+t.dataset.gt].t=t.value;touch()}
   else if(t.dataset.mn!==undefined){S.mnote[ym]=t.value;touch()}
   else if(t.dataset.wn!==undefined){S.wnote[t.dataset.wn]=t.value;touch()}
